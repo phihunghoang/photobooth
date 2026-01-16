@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Online Photobooth</title>
+    <style>
+        body { font-family: -apple-system, sans-serif; background: #000; color: white; margin: 0; display: flex; justify-content: center; align-items: center; min-height: 100vh; overflow: hidden; }
+        
+        /* Hiệu ứng Đèn Ring Light Toàn Màn Hình */
+        #ring-light-bg { position: fixed; inset: 0; background: #000; display: flex; justify-content: center; align-items: center; transition: background 0.3s; z-index: 1; }
+        .lighting-active { background: #ffffff !important; }
+
+        .main-ui { position: relative; z-index: 10; display: flex; gap: 30px; align-items: flex-start; }
+
+        /* Camera Box */
+        #camera-container { 
+            width: 640px; height: 480px; background: #111; border-radius: 20px; 
+            overflow: hidden; position: relative; border: 4px solid #333;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.8);
+        }
+        video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+
+        /* Sidebar Control */
+        .panel { 
+            width: 320px; background: rgba(20, 20, 20, 0.95); padding: 25px; 
+            border-radius: 28px; backdrop-filter: blur(20px); border: 1px solid #333;
+            max-height: 85vh; overflow-y: auto;
+        }
+        h4 { margin: 15px 0 10px; font-size: 11px; text-transform: uppercase; color: #777; letter-spacing: 1.5px; }
+
+        .btn-group { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        button { 
+            background: #1a1a1a; border: 1px solid #444; color: white; padding: 12px; 
+            border-radius: 14px; cursor: pointer; transition: 0.2s; font-size: 13px;
+        }
+        button.active { background: white; color: black; font-weight: bold; border-color: white; }
+
+        .snap-btn { 
+            width: 80px; height: 80px; border-radius: 50%; border: 6px solid #fff; 
+            background: none; cursor: pointer; margin: 20px auto 0; display: block; transition: 0.3s;
+        }
+        .snap-btn:hover { background: rgba(255,255,255,0.2); transform: scale(1.05); }
+
+        /* Phần chỉnh sửa sau khi chụp */
+        #editor-section { display: none; margin-top: 15px; border-top: 1px solid #333; padding-top: 15px; }
+        .color-palette { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 15px; }
+        .dot { height: 35px; border-radius: 8px; cursor: pointer; border: 2px solid #444; }
+
+        #countdown { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 150px; font-weight: 800; z-index: 100; pointer-events: none; text-shadow: 0 0 20px rgba(0,0,0,0.5); }
+        #flash { position: absolute; inset: 0; background: white; opacity: 0; z-index: 110; pointer-events: none; }
+        .flash-active { animation: flash-anim 0.3s ease-out; }
+        @keyframes flash-anim { 0% { opacity: 1; } 100% { opacity: 0; } }
+
+        #preview-img { width: 100%; border-radius: 6px; margin-top: 10px; box-shadow: 0 5px 15px rgba(0,0,0,0.5); }
+        .dl-btn { background: #fff; color: #000; text-decoration: none; display: block; text-align: center; padding: 15px; border-radius: 12px; font-weight: bold; margin-top: 15px; }
+    </style>
+</head>
+<body>
+
+    <div id="ring-light-bg">
+        <div class="main-ui">
+            <div class="cam-box">
+                <div id="camera-container">
+                    <video id="video" autoplay playsinline></video>
+                    <div id="flash"></div>
+                    <div id="countdown"></div>
+                </div>
+                <button id="snap-btn" class="snap-btn"></button>
+            </div>
+
+            <div class="panel">
+                <h4>1. Layout</h4>
+                <div class="btn-group">
+                    <button class="m-btn active" onclick="setMode('4v', this)">4 Dọc</button>
+                    <button class="m-btn" onclick="setMode('4s', this)">4 Vuông</button>
+                    <button class="m-btn" onclick="setMode('3v', this)">3 Dọc</button>
+                    <button class="m-btn" onclick="setMode('2v', this)">2 Dọc</button>
+                </div>
+
+                <h4>2. Filters</h4>
+                <div class="btn-group">
+                    <button class="f-btn active" onclick="updateFilter('none', this)">Gốc</button>
+                    <button class="f-btn" onclick="updateFilter('smooth', this)">Làm mịn</button>
+                    <button class="f-btn" onclick="updateFilter('bw', this)">Trắng đen</button>
+                    <button class="f-btn" onclick="updateFilter('vintage', this)">Vintage</button>
+                </div>
+
+                <div id="editor-section">
+                    <h4>3. Frame Color</h4>
+                    <div class="color-palette">
+                        <div class="dot" style="background:#fff" onclick="renderStrip('#fff')"></div>
+                        <div class="dot" style="background:#1a1a1a" onclick="renderStrip('#1a1a1a')"></div>
+                        <div class="dot" style="background:#ffc0cb" onclick="renderStrip('#ffc0cb')"></div>
+                        <div class="dot" style="background:#800000" onclick="renderStrip('#800000')"></div>
+                    </div>
+                    <img id="preview-img">
+                    <a id="download-link" class="dl-btn" href="#">TẢI ẢNH 📥</a>
+                </div>
+            </div>
+        </div>
+    </div>
+    <footer>Coppy right@hgnphh</footer>
+
+    <canvas id="canvas" style="display:none"></canvas>
+
+<script>
+    const video = document.getElementById('video');
+    const ringLight = document.getElementById('ring-light-bg');
+    const snapBtn = document.getElementById('snap-btn');
+    const countdownEl = document.getElementById('countdown');
+    const flashEl = document.getElementById('flash');
+    const canvas = document.getElementById('canvas');
+    const previewImg = document.getElementById('preview-img');
+    const editorSec = document.getElementById('editor-section');
+    const dlLink = document.getElementById('download-link');
+    const ctx = canvas.getContext('2d');
+
+    let currentMode = '4v';
+    let images = [];
+    let filterCSS = 'none';
+
+    // Khởi tạo camera với tỉ lệ 4:3 (phổ biến nhất cho webcam) để không bị méo
+    navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 960 } })
+        .then(s => { video.srcObject = s; });
+
+    function updateFilter(type, btn) {
+        // Áp dụng CSS filter trực tiếp vào thẻ video để đạt hiệu ứng Real-time 100%
+        const filters = {
+            'none': 'none',
+            'smooth': 'saturate(1.2) brightness(1.1) blur(0.4px)',
+            'bw': 'grayscale(1) contrast(1.1)',
+            'vintage': 'sepia(0.5) contrast(1.1) brightness(0.9)'
+        };
+        filterCSS = filters[type];
+        video.style.filter = filterCSS === 'none' ? 'none' : filterCSS;
+
+        document.querySelectorAll('.f-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+    }
+
+    function setMode(m, btn) {
+        currentMode = m;
+        document.querySelectorAll('.m-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+    }
+
+    async function takeSession() {
+        images = [];
+        snapBtn.disabled = true;
+        editorSec.style.display = 'none';
+        ringLight.classList.add('lighting-active');
+
+        const count = currentMode === '2v' ? 2 : (currentMode === '3v' ? 3 : 4);
+
+        for (let i = 0; i < count; i++) {
+            for (let c = 3; c > 0; c--) {
+                countdownEl.innerText = c;
+                await new Promise(r => setTimeout(r, 1000));
+            }
+            countdownEl.innerText = "";
+
+            flashEl.classList.add('flash-active');
+            
+            // Chụp đúng độ phân giải thực tế của video để ảnh không bị nén
+            const temp = document.createElement('canvas');
+            temp.width = video.videoWidth;
+            temp.height = video.videoHeight;
+            const tCtx = temp.getContext('2d');
+            
+            tCtx.filter = filterCSS;
+            tCtx.translate(temp.width, 0); 
+            tCtx.scale(-1, 1); // Mirror
+            tCtx.drawImage(video, 0, 0, temp.width, temp.height);
+            images.push(temp);
+            
+            setTimeout(() => flashEl.classList.remove('flash-active'), 300);
+            await new Promise(r => setTimeout(r, 800));
+        }
+
+        ringLight.classList.remove('lighting-active');
+        snapBtn.disabled = false;
+        renderStrip('#fff');
+        editorSec.style.display = 'block';
+    }
+
+    function renderStrip(color) {
+        // Tỉ lệ chuẩn 4:3
+        const w = 1920, h = 1080, pad = 60, gap = 25;
+        
+        if (currentMode === '4s') { // Layout vuông 2x2
+            canvas.width = (w * 2) + (pad * 2) + gap;
+            canvas.height = (h * 2) + (pad * 2) + gap;
+            ctx.fillStyle = color;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(images[0], pad, pad, w, h);
+            ctx.drawImage(images[1], pad + w + gap, pad, w, h);
+            ctx.drawImage(images[2], pad, pad + h + gap, w, h);
+            ctx.drawImage(images[3], pad + w + gap, pad + h + gap, w, h);
+        } else { // Layout dọc
+            const num = images.length;
+            canvas.width = w + (pad * 2);
+            canvas.height = (h * num) + (gap * (num - 1)) + (pad * 2);
+            ctx.fillStyle = color;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            images.forEach((img, i) => {
+                ctx.drawImage(img, pad, pad + (i * (h + gap)), w, h);
+            });
+        }
+
+        const dataUrl = canvas.toDataURL('image/png');
+        previewImg.src = dataUrl;
+        dlLink.href = dataUrl;
+        dlLink.download = `photobooth_hung_${Date.now()}.png`;
+    }
+
+    snapBtn.addEventListener('click', takeSession);
+</script>
+</body>
+</html>
