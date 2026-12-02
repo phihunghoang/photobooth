@@ -4,217 +4,874 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Online Photobooth</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
-        body { font-family: -apple-system, sans-serif; background: #000; color: white; margin: 0; display: flex; justify-content: center; align-items: center; min-height: 100vh; overflow: hidden; }
-        
-        /* Hiệu ứng Đèn Ring Light Toàn Màn Hình */
-        #ring-light-bg { position: fixed; inset: 0; background: #000; display: flex; justify-content: center; align-items: center; transition: background 0.3s; z-index: 1; }
-        .lighting-active { background: #ffffff !important; }
-
-        .main-ui { position: relative; z-index: 10; display: flex; gap: 30px; align-items: flex-start; }
-
-        /* Camera Box */
-        #camera-container { 
-            width: 640px; height: 480px; background: #111; border-radius: 20px; 
-            overflow: hidden; position: relative; border: 4px solid #333;
-            box-shadow: 0 20px 60px rgba(0,0,0,0.8);
+        :root {
+            --ink: #1f1235;
+            --paper: #ffffff;
+            --muted: #6b5f7d;
+            --pink: #ff5c9a;
+            --pink-soft: #ffd6e7;
+            --lav: #b9a5ff;
+            --mint: #7ee0c3;
+            --sun: #ffd166;
+            --sky: #8fd3ff;
+            --pop: 6px 6px 0 var(--ink);
+            --pop-sm: 3px 3px 0 var(--ink);
+            --ease: cubic-bezier(0.34, 1.56, 0.64, 1); /* hơi nảy */
+            --display: 'Baloo 2', 'Be Vietnam Pro', system-ui, sans-serif;
         }
-        video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
 
-        /* Sidebar Control */
-        .panel { 
-            width: 320px; background: rgba(20, 20, 20, 0.95); padding: 25px; 
-            border-radius: 28px; backdrop-filter: blur(20px); border: 1px solid #333;
-            max-height: 85vh; overflow-y: auto;
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: 'Be Vietnam Pro', -apple-system, system-ui, sans-serif;
+            color: var(--ink);
+            background:
+                radial-gradient(circle, hsla(270 40% 30% / 0.07) 1.5px, transparent 1.6px) 0 0 / 22px 22px,
+                radial-gradient(ellipse at 10% 10%, #ffc9de, transparent 50%),
+                radial-gradient(ellipse at 90% 20%, #dccfff, transparent 50%),
+                radial-gradient(ellipse at 50% 100%, #ffe2c4, transparent 60%),
+                #fff3f8;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
         }
-        h4 { margin: 15px 0 10px; font-size: 11px; text-transform: uppercase; color: #777; letter-spacing: 1.5px; }
 
-        .btn-group { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-        button { 
-            background: #1a1a1a; border: 1px solid #444; color: white; padding: 12px; 
-            border-radius: 14px; cursor: pointer; transition: 0.2s; font-size: 13px;
+        /* Ring light: khi chụp, nền thành trắng sáng để chiếu sáng mặt */
+        body::before {
+            content: ''; position: fixed; inset: 0; background: #fff; opacity: 0;
+            pointer-events: none; transition: opacity 0.4s ease; z-index: 0;
         }
-        button.active { background: white; color: black; font-weight: bold; border-color: white; }
+        body.lighting-active::before { opacity: 1; }
 
-        .snap-btn { 
-            width: 80px; height: 80px; border-radius: 50%; border: 6px solid #fff; 
-            background: none; cursor: pointer; margin: 20px auto 0; display: block; transition: 0.3s;
+        /* ---------- Sticker trang trí nền ---------- */
+        .decor { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+        .decor svg { position: absolute; animation: bob 6s ease-in-out infinite; transition: opacity 0.4s; }
+        .decor svg:nth-child(2n) { animation-duration: 7.5s; animation-delay: -2s; }
+        .decor svg:nth-child(3n) { animation-duration: 9s; animation-delay: -4s; }
+        body.lighting-active .decor svg { opacity: 0; }
+        @keyframes bob { 0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); } 50% { transform: translateY(-14px) rotate(calc(var(--r, 0deg) + 8deg)); } }
+
+        header, main, footer { position: relative; z-index: 1; }
+
+        header { text-align: center; padding: 28px 20px 0; }
+        .logo {
+            margin: 0; font-family: var(--display); font-weight: 800;
+            font-size: clamp(40px, 7vw, 64px); line-height: 1; letter-spacing: -0.02em;
         }
-        .snap-btn:hover { background: rgba(255,255,255,0.2); transform: scale(1.05); }
+        .logo span {
+            background: var(--pink); color: #fff; padding: 0 14px 2px; border-radius: 16px;
+            border: 3px solid var(--ink); box-shadow: var(--pop-sm);
+            display: inline-block; transform: rotate(-3deg); margin-left: 6px;
+        }
+        .tagline { margin: 12px 0 0; color: var(--muted); font-size: 15px; font-weight: 500; }
 
-        /* Phần chỉnh sửa sau khi chụp */
-        #editor-section { display: none; margin-top: 15px; border-top: 1px solid #333; padding-top: 15px; }
-        .color-palette { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 15px; }
-        .dot { height: 35px; border-radius: 8px; cursor: pointer; border: 2px solid #444; }
+        .main-ui {
+            flex: 1;
+            display: flex;
+            gap: 36px;
+            align-items: flex-start;
+            justify-content: center;
+            padding: 28px 20px 16px;
+        }
 
-        #countdown { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 150px; font-weight: 800; z-index: 100; pointer-events: none; text-shadow: 0 0 20px rgba(0,0,0,0.5); }
-        #flash { position: absolute; inset: 0; background: white; opacity: 0; z-index: 110; pointer-events: none; }
-        .flash-active { animation: flash-anim 0.3s ease-out; }
-        @keyframes flash-anim { 0% { opacity: 1; } 100% { opacity: 0; } }
+        /* ---------- Camera kiểu polaroid ---------- */
+        .cam-box { width: min(660px, 100%); }
+        .polaroid {
+            background: var(--paper); padding: 14px 14px 16px;
+            border: 3px solid var(--ink); border-radius: 28px; box-shadow: 8px 8px 0 var(--ink);
+            transform: rotate(-0.6deg);
+        }
 
-        #preview-img { width: 100%; border-radius: 6px; margin-top: 10px; box-shadow: 0 5px 15px rgba(0,0,0,0.5); }
-        .dl-btn { background: #fff; color: #000; text-decoration: none; display: block; text-align: center; padding: 15px; border-radius: 12px; font-weight: bold; margin-top: 15px; }
+        #camera-container {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 4 / 3; /* khớp với CELL_ASPECT trong script */
+            border-radius: 18px;
+            overflow: hidden;
+            background: #2b1d45;
+            border: 2px solid var(--ink);
+        }
+
+        video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
+
+        .cam-meta { min-height: 33px; display: flex; align-items: center; justify-content: space-between; padding: 12px 6px 0; font-size: 14px; font-weight: 600; }
+        .live[hidden] { display: none; }
+        .live { display: inline-flex; align-items: center; gap: 7px; }
+        .live::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: #ff3b5c; animation: blink 1.4s infinite; }
+        @keyframes blink { 50% { opacity: 0.25; } }
+        #filter-name { font-family: var(--display); font-size: 17px; color: var(--pink); }
+
+        #cam-message {
+            position: absolute; inset: 0;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            gap: 10px; padding: 24px; text-align: center;
+            color: #d9cfee; font-size: 15px; line-height: 1.5;
+        }
+        #cam-message strong { color: #fff; font-family: var(--display); font-size: 24px; }
+        #cam-message[hidden] { display: none; }
+
+        #shot-counter {
+            position: absolute; top: 14px; left: 14px;
+            padding: 5px 14px; border-radius: 999px;
+            background: var(--sun); border: 2px solid var(--ink); box-shadow: var(--pop-sm);
+            font-family: var(--display); font-size: 16px; font-weight: 700;
+        }
+        #shot-counter:empty { display: none; }
+
+        #countdown {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            font-family: var(--display); font-size: clamp(110px, 26vw, 200px); font-weight: 800; line-height: 1;
+            color: #fff; -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill;
+            text-shadow: 8px 8px 0 var(--pink);
+            pointer-events: none;
+        }
+
+        #flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+
+        /* ---------- Nút chụp ---------- */
+        .snap-row { display: flex; flex-direction: column; align-items: center; margin-top: 30px; gap: 12px; }
+        .snap-btn {
+            position: relative; width: 92px; height: 92px; border-radius: 50%; padding: 0;
+            border: 3px solid var(--ink); cursor: pointer;
+            background: linear-gradient(145deg, #ff7aa8, var(--pink) 55%, #ff8a5c);
+            box-shadow: var(--pop); color: #fff;
+            display: grid; place-items: center;
+            transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease);
+        }
+        .snap-btn svg { width: 38px; height: 38px; }
+        .snap-btn::before {
+            content: ''; position: absolute; inset: -12px; border-radius: 50%;
+            border: 3px solid var(--pink); opacity: 0; animation: pulse 2s ease-out infinite;
+        }
+        @keyframes pulse { 0% { transform: scale(0.85); opacity: 0.8; } 100% { transform: scale(1.25); opacity: 0; } }
+        .snap-btn:hover:not(:disabled) { transform: translate(-2px, -2px) scale(1.04); box-shadow: 8px 8px 0 var(--ink); }
+        .snap-btn:active:not(:disabled) { transform: translate(4px, 4px); box-shadow: 2px 2px 0 var(--ink); }
+        .snap-btn:disabled { background: #d8d0e4; cursor: not-allowed; }
+        .snap-btn:disabled::before { animation: none; }
+        .snap-hint { color: var(--muted); font-size: 14px; margin: 0; text-align: center; }
+        .snap-controls { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 22px; width: 100%; }
+        .snap-controls .snap-btn { grid-column: 2; }
+        .upload-btn {
+            justify-self: start;
+            font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+            display: inline-flex; align-items: center; gap: 8px;
+            padding: 11px 16px; border-radius: 999px;
+            background: var(--sun); color: var(--ink); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
+            transition: transform 0.18s var(--ease), box-shadow 0.18s var(--ease);
+        }
+        .upload-btn:hover:not(:disabled) { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--ink); }
+        .upload-btn:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
+        .upload-btn:disabled { opacity: 0.5; }
+        .upload-btn svg { width: 18px; height: 18px; }
+
+        /* Kéo thả ảnh */
+        .drop-target { position: relative; }
+        .drop-target.dragging::after {
+            content: 'Thả ảnh vào đây'; position: absolute; inset: 0; z-index: 5;
+            display: grid; place-items: center; border-radius: inherit;
+            background: hsla(330 100% 68% / 0.85); color: #fff;
+            font-family: var(--display); font-size: 26px; font-weight: 800;
+            border: 3px dashed #fff; outline: 3px solid var(--ink);
+        }
+        kbd {
+            font-family: inherit; font-weight: 700; font-size: 12px; padding: 2px 8px;
+            background: #fff; border: 2px solid var(--ink); border-radius: 8px; box-shadow: 2px 2px 0 var(--ink);
+        }
+
+        /* ---------- Panel ---------- */
+        .panel {
+            width: 380px; flex-shrink: 0;
+            margin: 0; padding: 24px; min-width: 0;
+            background: var(--paper);
+            border: 3px solid var(--ink);
+            border-radius: 28px;
+            box-shadow: 8px 8px 0 var(--ink);
+            max-height: calc(100vh - 48px); overflow-y: auto;
+            position: sticky; top: 24px;
+            transition: opacity 0.3s;
+        }
+        .panel:disabled { opacity: 0.6; }
+
+        .step { display: flex; align-items: center; gap: 10px; margin: 24px 0 12px; font-family: var(--display); font-size: 21px; font-weight: 700; }
+        .step:first-child { margin-top: 0; }
+        .step b {
+            width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+            font-size: 16px; border: 2px solid var(--ink); background: var(--c, var(--pink-soft));
+        }
+
+        .btn-group { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+
+        .chip {
+            font: inherit; font-size: 13px; font-weight: 600;
+            padding: 10px 6px; border-radius: 14px;
+            color: var(--ink); background: #fff; border: 2px solid var(--ink); box-shadow: var(--pop-sm);
+            cursor: pointer;
+            display: flex; flex-direction: column; align-items: center; gap: 6px;
+            transition: transform 0.18s var(--ease), box-shadow 0.18s var(--ease), background 0.2s;
+        }
+        .chip:hover:not(:disabled) { transform: translate(-2px, -2px); box-shadow: 5px 5px 0 var(--ink); }
+        .chip:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+        .chip[aria-pressed="true"] { background: var(--pink); color: #fff; }
+        .chip svg { width: 30px; height: 30px; }
+        button:disabled, input:disabled { cursor: not-allowed; }
+
+        /* Nút filter có ảnh thu nhỏ xem trước */
+        .filter-chip { padding: 5px 4px 7px; font-size: 11.5px; white-space: nowrap; letter-spacing: -0.01em; align-items: stretch; text-align: center; }
+        .filter-chip canvas { width: 100%; aspect-ratio: 4 / 3; border-radius: 9px; background: #e9e2f3; display: block; border: 1.5px solid var(--ink); }
+
+        :focus-visible { outline: 3px solid var(--lav); outline-offset: 3px; }
+
+        #editor-section[hidden] { display: none; }
+        #editor-section { animation: pop-in 0.5s var(--ease); }
+        @keyframes pop-in { from { opacity: 0; transform: translateY(16px) scale(0.97); } to { opacity: 1; transform: none; } }
+
+        .divider { border: 0; border-top: 2px dashed hsla(270 30% 40% / 0.3); margin: 26px 0 0; }
+
+        .color-palette { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; }
+        .dot {
+            aspect-ratio: 1; border-radius: 50%; cursor: pointer; padding: 0;
+            border: 2px solid var(--ink);
+            transition: transform 0.2s var(--ease), box-shadow 0.2s;
+        }
+        .dot:hover:not(:disabled) { transform: scale(1.15); }
+        .dot[aria-pressed="true"] { box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--ink); transform: scale(1.05); }
+
+        .text-input {
+            width: 100%; font: inherit; font-size: 15px;
+            padding: 12px 14px; border-radius: 14px;
+            color: var(--ink); background: #fff; border: 2px solid var(--ink); box-shadow: var(--pop-sm);
+            transition: box-shadow 0.2s;
+        }
+        .text-input::placeholder { color: #a59cb5; }
+        .text-input:focus { outline: none; box-shadow: 3px 3px 0 var(--pink); }
+        .check { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px; font-weight: 500; cursor: pointer; }
+        .check input { accent-color: var(--pink); width: 18px; height: 18px; }
+
+        .strip-wrap { position: relative; margin-top: 22px; padding: 16px; border-radius: 20px; background: #f6f0ff; border: 2px dashed hsla(270 30% 40% / 0.3); }
+        #strip {
+            display: block; width: 100%; height: auto;
+            border-radius: 6px; border: 2px solid var(--ink); box-shadow: var(--pop);
+            cursor: pointer;
+        }
+        .cell-menu {
+            position: absolute; z-index: 6; transform: translate(-50%, 8px);
+            display: flex; flex-direction: column; gap: 6px; padding: 8px;
+            background: #fff; border: 2px solid var(--ink); border-radius: 16px; box-shadow: 4px 4px 0 var(--ink);
+            animation: pop-in 0.25s var(--ease);
+        }
+        .cell-menu[hidden] { display: none; }
+        .cell-menu button {
+            font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap;
+            display: flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 10px;
+            background: transparent; border: 0; color: var(--ink); text-align: left;
+        }
+        .cell-menu button:hover { background: var(--pink-soft); }
+        .cell-menu svg { width: 18px; height: 18px; }
+        .strip-hint { font-size: 13px; color: var(--muted); text-align: center; margin: 14px 0 0; }
+
+        .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+        .actions:has(#share-btn[hidden]) { grid-template-columns: 1fr; }
+        .act-btn {
+            font: inherit; font-family: var(--display); font-size: 18px; font-weight: 700; cursor: pointer;
+            display: flex; align-items: center; justify-content: center; gap: 8px;
+            padding: 12px; border-radius: 16px;
+            background: var(--pink); color: #fff; border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
+            transition: transform 0.18s var(--ease), box-shadow 0.18s var(--ease);
+        }
+        .act-btn:hover:not(:disabled) { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--ink); }
+        .act-btn:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
+        .act-btn.secondary { background: var(--sun); color: var(--ink); }
+        .act-btn[hidden] { display: none; }
+        .act-btn svg { width: 20px; height: 20px; }
+
+        footer { text-align: center; padding: 24px 16px; font-size: 13px; color: var(--muted); font-weight: 500; }
+
+        .confetti { position: fixed; top: 0; left: 0; width: 10px; height: 14px; border: 1.5px solid var(--ink); border-radius: 2px; pointer-events: none; z-index: 50; }
+
+        @media (max-width: 1060px) {
+            .main-ui { flex-direction: column; align-items: center; padding-top: 22px; }
+            .panel { width: min(660px, 100%); max-height: none; position: static; }
+        }
+        @media (max-width: 480px) {
+            .snap-controls { grid-template-columns: auto auto; justify-content: center; }
+            .snap-controls .snap-btn { grid-column: auto; }
+            .filter-grid { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+            .panel { padding: 18px; }
+            .color-palette { grid-template-columns: repeat(4, 1fr); }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { transition: none !important; animation: none !important; }
+        }
     </style>
 </head>
 <body>
-
-    <div id="ring-light-bg">
-        <div class="main-ui">
-            <div class="cam-box">
-                <div id="camera-container">
-                    <video id="video" autoplay playsinline></video>
-                    <div id="flash"></div>
-                    <div id="countdown"></div>
-                </div>
-                <button id="snap-btn" class="snap-btn"></button>
-            </div>
-
-            <div class="panel">
-                <h4>1. Layout</h4>
-                <div class="btn-group">
-                    <button class="m-btn active" onclick="setMode('4v', this)">4 Dọc</button>
-                    <button class="m-btn" onclick="setMode('4s', this)">4 Vuông</button>
-                    <button class="m-btn" onclick="setMode('3v', this)">3 Dọc</button>
-                    <button class="m-btn" onclick="setMode('2v', this)">2 Dọc</button>
-                </div>
-
-                <h4>2. Filters</h4>
-                <div class="btn-group">
-                    <button class="f-btn active" onclick="updateFilter('none', this)">Gốc</button>
-                    <button class="f-btn" onclick="updateFilter('smooth', this)">Làm mịn</button>
-                    <button class="f-btn" onclick="updateFilter('bw', this)">Trắng đen</button>
-                    <button class="f-btn" onclick="updateFilter('vintage', this)">Vintage</button>
-                </div>
-
-                <div id="editor-section">
-                    <h4>3. Frame Color</h4>
-                    <div class="color-palette">
-                        <div class="dot" style="background:#fff" onclick="renderStrip('#fff')"></div>
-                        <div class="dot" style="background:#1a1a1a" onclick="renderStrip('#1a1a1a')"></div>
-                        <div class="dot" style="background:#ffc0cb" onclick="renderStrip('#ffc0cb')"></div>
-                        <div class="dot" style="background:#800000" onclick="renderStrip('#800000')"></div>
-                    </div>
-                    <img id="preview-img">
-                    <a id="download-link" class="dl-btn" href="#">TẢI ẢNH 📥</a>
-                </div>
-            </div>
-        </div>
+    <!-- Sticker trang trí -->
+    <div class="decor" aria-hidden="true">
+        <svg style="top:12%;left:5%;--r:-12deg" width="56" height="56" viewBox="0 0 24 24"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 20.9l1.6-7L2 9.2l7.1-.6z" fill="#ffd166" stroke="#1f1235" stroke-width="1.4" stroke-linejoin="round"/></svg>
+        <svg style="top:64%;left:3%;--r:10deg" width="50" height="50" viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.5-9.3C1.1 8.3 3.3 4.5 7 4.5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.7 0 5.9 3.8 4.5 7.2C19.5 16.4 12 21 12 21z" fill="#ff5c9a" stroke="#1f1235" stroke-width="1.4" stroke-linejoin="round"/></svg>
+        <svg style="top:8%;right:6%;--r:8deg" width="44" height="44" viewBox="0 0 24 24"><path d="M12 1c.8 5.6 4.4 9.2 11 11-6.6 1.8-10.2 5.4-11 11-.8-5.6-4.4-9.2-11-11 6.6-1.8 10.2-5.4 11-11z" fill="#b9a5ff" stroke="#1f1235" stroke-width="1.4" stroke-linejoin="round"/></svg>
+        <svg style="bottom:10%;right:4%;--r:-6deg" width="60" height="60" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#7ee0c3" stroke="#1f1235" stroke-width="1.4"/><circle cx="9" cy="10" r="1.2" fill="#1f1235"/><circle cx="15" cy="10" r="1.2" fill="#1f1235"/><path d="M8.5 14.5c1.8 2 5.2 2 7 0" fill="none" stroke="#1f1235" stroke-width="1.4" stroke-linecap="round"/></svg>
+        <svg style="top:42%;right:2%;--r:14deg" width="36" height="36" viewBox="0 0 24 24"><path d="M12 1c.8 5.6 4.4 9.2 11 11-6.6 1.8-10.2 5.4-11 11-.8-5.6-4.4-9.2-11-11 6.6-1.8 10.2-5.4 11-11z" fill="#ffd166" stroke="#1f1235" stroke-width="1.4" stroke-linejoin="round"/></svg>
+        <svg style="bottom:6%;left:30%;--r:-10deg" width="40" height="40" viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.5-9.3C1.1 8.3 3.3 4.5 7 4.5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.7 0 5.9 3.8 4.5 7.2C19.5 16.4 12 21 12 21z" fill="#8fd3ff" stroke="#1f1235" stroke-width="1.4" stroke-linejoin="round"/></svg>
     </div>
-    <footer>Coppy right@hgnphh</footer>
 
-    <canvas id="canvas" style="display:none"></canvas>
+    <header>
+        <h1 class="logo">photo<span>booth</span></h1>
+        <p class="tagline">Tạo dáng, cười thật tươi và mang về một dải ảnh xinh xắn</p>
+    </header>
+
+    <main class="main-ui">
+        <section class="cam-box">
+            <div class="polaroid drop-target" id="cam-drop">
+                <div id="camera-container">
+                    <video id="video" autoplay playsinline muted></video>
+                    <div id="cam-message">
+                        <strong>Đang mở camera…</strong>
+                        <span>Hãy cho phép trình duyệt truy cập camera.</span>
+                    </div>
+                    <div id="shot-counter"></div>
+                    <div id="flash"></div>
+                    <div id="countdown" aria-live="assertive"></div>
+                </div>
+                <div class="cam-meta">
+                    <span class="live" id="live" hidden>LIVE</span>
+                    <span id="filter-name">Gốc</span>
+                </div>
+            </div>
+            <div class="snap-row">
+                <div class="snap-controls">
+                    <button id="snap-btn" class="snap-btn" aria-label="Bắt đầu chụp" disabled>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7.5 6.5H4a2 2 0 0 0-2 2V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8.5a2 2 0 0 0-2-2h-3.5z"/><circle cx="12" cy="13" r="3.5"/></svg>
+                    </button>
+                    <button id="upload-btn" class="upload-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>Tải ảnh lên</button>
+                </div>
+                <p class="snap-hint">Bấm nút hoặc nhấn <kbd>Space</kbd> để chụp, hoặc kéo thả ảnh vào khung</p>
+                <input id="file-input" type="file" accept="image/*" hidden>
+            </div>
+        </section>
+
+        <!-- fieldset: disable toàn bộ control trong panel bằng một thuộc tính -->
+        <fieldset class="panel" id="panel">
+            <div class="step"><b style="--c:var(--pink-soft)">1</b>Chọn layout</div>
+            <div class="btn-group" id="mode-group">
+                <button class="chip" data-value="4v" aria-pressed="true">
+                    <svg viewBox="0 0 30 30" aria-hidden="true"><rect x="9" y="1" width="12" height="28" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 4.5h8M11 10.5h8M11 16.5h8M11 22.5h8" stroke="currentColor" stroke-width="4"/></svg>4 Dọc
+                </button>
+                <button class="chip" data-value="4s" aria-pressed="false">
+                    <svg viewBox="0 0 30 30" aria-hidden="true"><rect x="3" y="4" width="24" height="22" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="6" y="7" width="8" height="7" fill="currentColor"/><rect x="16" y="7" width="8" height="7" fill="currentColor"/><rect x="6" y="16" width="8" height="7" fill="currentColor"/><rect x="16" y="16" width="8" height="7" fill="currentColor"/></svg>4 Vuông
+                </button>
+                <button class="chip" data-value="3v" aria-pressed="false">
+                    <svg viewBox="0 0 30 30" aria-hidden="true"><rect x="9" y="3" width="12" height="24" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 7h8M11 14h8M11 21h8" stroke="currentColor" stroke-width="5"/></svg>3 Dọc
+                </button>
+                <button class="chip" data-value="2v" aria-pressed="false">
+                    <svg viewBox="0 0 30 30" aria-hidden="true"><rect x="9" y="5" width="12" height="20" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 10.5h8M11 19.5h8" stroke="currentColor" stroke-width="7"/></svg>2 Dọc
+                </button>
+            </div>
+
+            <div class="step"><b style="--c:var(--lav)">2</b>Chọn filter</div>
+            <div class="btn-group filter-grid" id="filter-group"></div>
+
+            <div id="editor-section" hidden>
+                <hr class="divider">
+                <div class="step"><b style="--c:var(--mint)">3</b>Màu viền</div>
+                <div class="color-palette" id="color-group"></div>
+
+                <div class="step"><b style="--c:var(--sun)">4</b>Chữ trên viền</div>
+                <input id="caption-input" class="text-input" type="text" maxlength="40" placeholder="VD: Sinh nhật Hùng">
+                <label class="check"><input id="date-toggle" type="checkbox" checked> Hiện ngày chụp</label>
+
+                <div class="strip-wrap drop-target" id="strip-drop">
+                    <canvas id="strip" aria-label="Ảnh photobooth đã ghép. Bấm vào một ô để chụp lại hoặc thay ảnh."></canvas>
+                    <div class="cell-menu" id="cell-menu" hidden>
+                        <button data-action="shoot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7.5 6.5H4a2 2 0 0 0-2 2V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8.5a2 2 0 0 0-2-2h-3.5z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Chụp lại</span></button>
+                        <button data-action="upload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>Tải ảnh lên</button>
+                    </div>
+                    <p class="strip-hint">Bấm vào một ô để chụp lại hoặc thay bằng ảnh của bạn</p>
+                </div>
+
+                <div class="actions">
+                    <button id="download-btn" class="act-btn">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+                        Tải ảnh
+                    </button>
+                    <button id="share-btn" class="act-btn secondary" hidden>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>
+                        Chia sẻ
+                    </button>
+                </div>
+            </div>
+        </fieldset>
+    </main>
+
+    <footer>&copy; hgnphh</footer>
 
 <script>
-    const video = document.getElementById('video');
-    const ringLight = document.getElementById('ring-light-bg');
-    const snapBtn = document.getElementById('snap-btn');
-    const countdownEl = document.getElementById('countdown');
-    const flashEl = document.getElementById('flash');
-    const canvas = document.getElementById('canvas');
-    const previewImg = document.getElementById('preview-img');
-    const editorSec = document.getElementById('editor-section');
-    const dlLink = document.getElementById('download-link');
-    const ctx = canvas.getContext('2d');
+    const $ = id => document.getElementById(id);
+    const video = $('video');
+    const snapBtn = $('snap-btn');
+    const panel = $('panel');
+    const countdownEl = $('countdown');
+    const flashEl = $('flash');
+    const camMessage = $('cam-message');
+    const shotCounter = $('shot-counter');
+    const editorSec = $('editor-section');
+    const strip = $('strip');
+    const ctx = strip.getContext('2d');
+    const captionInput = $('caption-input');
+    const dateToggle = $('date-toggle');
+    const shareBtn = $('share-btn');
+    const filterName = $('filter-name');
+    const uploadBtn = $('upload-btn');
+    const fileInput = $('file-input');
+    const cellMenu = $('cell-menu');
+
+    // Tỉ lệ ô ảnh = tỉ lệ khung preview (CSS #camera-container), nên ảnh lưu giống hệt ảnh thấy trên màn hình
+    const CELL_ASPECT = 4 / 3;
+    const CELL_W = 1200, CELL_H = Math.round(CELL_W / CELL_ASPECT);
+    const PAD = 50, GAP = 24, CAPTION_H = 170;
+    const CAPTION_FONT = "'Baloo 2', sans-serif";
+
+    const MODES = {
+        '4v': { count: 4, cols: 1 },
+        '4s': { count: 4, cols: 2 },
+        '3v': { count: 3, cols: 1 },
+        '2v': { count: 2, cols: 1 }
+    };
+    const FILTERS = [
+        { id: 'none',    label: 'Gốc',       css: 'none' },
+        { id: 'smooth',  label: 'Làm mịn',   css: 'saturate(1.2) brightness(1.1) blur(0.4px)' },
+        { id: 'korean',  label: 'Hàn Quốc',  css: 'brightness(1.1) contrast(0.95) saturate(1.1) sepia(0.12)' },
+        { id: 'pastel',  label: 'Pastel',    css: 'sepia(0.25) hue-rotate(-25deg) saturate(1.15) brightness(1.12) contrast(0.9)' },
+        { id: 'film',    label: 'Phim cũ',   css: 'contrast(1.2) saturate(0.75) sepia(0.25) brightness(0.95)' },
+        { id: 'cool',    label: 'Mát lạnh',  css: 'saturate(0.85) brightness(1.05) contrast(1.05) hue-rotate(-10deg)' },
+        { id: 'vintage', label: 'Vintage',   css: 'sepia(0.5) contrast(1.1) brightness(0.9)' },
+        { id: 'bw',      label: 'Trắng đen', css: 'grayscale(1) contrast(1.1)' }
+    ];
+    const FRAME_COLORS = ['#ffffff', '#1f1235', '#ffd6e7', '#e4d9ff', '#d4f5e9', '#fff1b8', '#a7c7e7', '#ff8fb8'];
+    const CONFETTI_COLORS = ['#ff5c9a', '#ffd166', '#b9a5ff', '#7ee0c3', '#8fd3ff'];
+    const CAM_ERRORS = {
+        NotAllowedError: ['Không có quyền truy cập camera', 'Hãy cho phép camera trong cài đặt trình duyệt rồi tải lại trang.'],
+        SecurityError:   ['Không có quyền truy cập camera', 'Trang cần được mở qua HTTPS.'],
+        NotFoundError:   ['Không tìm thấy camera', 'Hãy kết nối webcam rồi tải lại trang.'],
+        Unsupported:     ['Trình duyệt không hỗ trợ camera', 'Hãy mở trang bằng Chrome, Safari hoặc Edge qua HTTPS.'],
+        Ended:           ['Camera đã bị ngắt', 'Hãy kiểm tra webcam rồi tải lại trang.'],
+        default:         ['Không mở được camera', 'Camera có thể đang được ứng dụng khác sử dụng.']
+    };
 
     let currentMode = '4v';
-    let images = [];
     let filterCSS = 'none';
+    let session = null; // { mode, images, color, date } – độc lập với layout đang chọn
 
-    // Khởi tạo camera với tỉ lệ 4:3 (phổ biến nhất cho webcam) để không bị méo
-    navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 960 } })
-        .then(s => { video.srcObject = s; });
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    function updateFilter(type, btn) {
-        // Áp dụng CSS filter trực tiếp vào thẻ video để đạt hiệu ứng Real-time 100%
-        const filters = {
-            'none': 'none',
-            'smooth': 'saturate(1.2) brightness(1.1) blur(0.4px)',
-            'bw': 'grayscale(1) contrast(1.1)',
-            'vintage': 'sepia(0.5) contrast(1.1) brightness(0.9)'
-        };
-        filterCSS = filters[type];
-        video.style.filter = filterCSS === 'none' ? 'none' : filterCSS;
-
-        document.querySelectorAll('.f-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
+    // ---------- Camera ----------
+    async function startCamera() {
+        if (!navigator.mediaDevices?.getUserMedia) return showCamError('Unsupported');
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+                video: { width: { ideal: 1280 }, height: { ideal: 960 }, facingMode: 'user' }
+            });
+            video.srcObject = stream;
+            stream.getVideoTracks()[0].addEventListener('ended', () => showCamError('Ended'));
+            camMessage.hidden = true;
+            $('live').hidden = false;
+            snapBtn.disabled = false;
+            startThumbnails();
+        } catch (err) {
+            showCamError(err.name);
+        }
     }
 
-    function setMode(m, btn) {
-        currentMode = m;
-        document.querySelectorAll('.m-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
+    function showCamError(key) {
+        const [title, detail] = CAM_ERRORS[key] || CAM_ERRORS.default;
+        camMessage.querySelector('strong').textContent = title;
+        camMessage.querySelector('span').textContent = detail;
+        camMessage.hidden = false;
+        $('live').hidden = true;
+        snapBtn.disabled = true;
+    }
+
+    const cameraOk = () => camMessage.hidden && video.videoWidth > 0;
+
+    // ---------- Controls (nhóm chọn một, trạng thái qua aria-pressed) ----------
+    function bindChoice(group, onChange) {
+        group.addEventListener('click', e => {
+            const btn = e.target.closest('button');
+            if (!btn) return;
+            selectIn(group, btn.dataset.value);
+            onChange(btn.dataset.value);
+        });
+    }
+    function selectIn(group, value) {
+        group.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.value === value));
+    }
+
+    bindChoice($('mode-group'), m => { currentMode = m; });
+
+    // Filter: mỗi nút có ảnh thu nhỏ live từ camera với filter tương ứng
+    const filterGroup = $('filter-group');
+    const thumbs = FILTERS.map(f => {
+        const btn = document.createElement('button');
+        btn.className = 'chip filter-chip';
+        btn.dataset.value = f.id;
+        btn.setAttribute('aria-pressed', f.id === 'none');
+        const thumb = document.createElement('canvas');
+        thumb.width = 120; thumb.height = 90;
+        btn.append(thumb, f.label);
+        filterGroup.append(btn);
+        return { css: f.css, ctx: thumb.getContext('2d') };
+    });
+    bindChoice(filterGroup, id => {
+        const f = FILTERS.find(f => f.id === id);
+        filterCSS = f.css;
+        video.style.filter = filterCSS;
+        filterName.textContent = f.label;
+    });
+
+    // Vẽ `src` vào ô w×h kiểu "cover" (cắt giữa về CELL_ASPECT); camera thì lật gương giống preview
+    function drawCover(c, src, srcW, srcH, w, h, filter, mirror) {
+        const sw = Math.min(srcW, srcH * CELL_ASPECT), sh = sw / CELL_ASPECT;
+        c.save();
+        c.filter = filter;
+        if (mirror) { c.translate(w, 0); c.scale(-1, 1); }
+        c.drawImage(src, (srcW - sw) / 2, (srcH - sh) / 2, sw, sh, 0, 0, w, h);
+        c.restore();
+    }
+    const drawVideo = (c, w, h, filter) => drawCover(c, video, video.videoWidth, video.videoHeight, w, h, filter, true);
+
+    function startThumbnails() {
+        // ~4 khung/giây là đủ để xem trước, rẻ hơn nhiều so với vẽ mỗi frame; dừng khi tab ẩn hoặc đang chụp
+        setInterval(() => {
+            if (document.hidden || panel.disabled || !cameraOk()) return;
+            thumbs.forEach(t => drawVideo(t.ctx, 120, 90, t.css));
+        }, 250);
+    }
+
+    const colorGroup = $('color-group');
+    colorGroup.append(...FRAME_COLORS.map(color => {
+        const dot = document.createElement('button');
+        dot.className = 'dot';
+        dot.style.background = color;
+        dot.dataset.value = color;
+        dot.setAttribute('aria-label', `Viền màu ${color}`);
+        return dot;
+    }));
+    bindChoice(colorGroup, color => { session.color = color; renderStrip(); });
+    captionInput.addEventListener('input', () => renderStrip());
+    dateToggle.addEventListener('change', () => renderStrip());
+
+    // ---------- Capture ----------
+    function newCell() {
+        const cell = document.createElement('canvas');
+        cell.width = CELL_W;
+        cell.height = CELL_H;
+        return cell;
+    }
+    function captureFrame() {
+        const cell = newCell();
+        drawVideo(cell.getContext('2d'), CELL_W, CELL_H, filterCSS);
+        return cell;
+    }
+
+    function setBusy(busy) {
+        snapBtn.disabled = busy || !camMessage.hidden;
+        uploadBtn.disabled = busy;
+        panel.disabled = busy;
+        document.body.classList.toggle('lighting-active', busy);
+    }
+
+    // Đếm ngược 3-2-1 rồi chụp một ảnh
+    async function countdownAndShoot() {
+        for (let c = 3; c > 0; c--) {
+            countdownEl.textContent = c;
+            countdownEl.animate(
+                [{ transform: 'translate(-50%, -50%) scale(1.6) rotate(-8deg)', opacity: 0 },
+                 { transform: 'translate(-50%, -50%) scale(0.95) rotate(3deg)', opacity: 1, offset: 0.3 },
+                 { transform: 'translate(-50%, -50%) scale(1) rotate(0)', opacity: 0.9 }],
+                { duration: 1000, easing: 'ease-out' });
+            await sleep(1000);
+        }
+        countdownEl.textContent = '';
+        const frame = captureFrame();
+        flashEl.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: 'ease-out' });
+        await sleep(800);
+        return frame;
+    }
+
+    // Chụp các ô trong `indices` của session; dùng chung cho chụp cả strip và chụp lại một ô
+    async function shoot(indices) {
+        if (panel.disabled || !cameraOk()) return false;
+        setBusy(true);
+        try {
+            for (const [n, i] of indices.entries()) {
+                shotCounter.textContent = indices.length > 1 ? `${n + 1} / ${indices.length}` : `Chụp lại ảnh ${i + 1}`;
+                session.images[i] = await countdownAndShoot();
+            }
+            return true;
+        } finally {
+            shotCounter.textContent = '';
+            setBusy(false);
+        }
+    }
+
+    // images có đúng `count` phần tử; null = ô trống chờ chụp hoặc tải ảnh
+    const newSession = () => {
+        const { count } = MODES[currentMode];
+        return { mode: currentMode, images: Array(count).fill(null), color: FRAME_COLORS[0], date: new Date() };
+    };
+
+    function showEditor() {
+        selectIn(colorGroup, session.color);
+        renderStrip();
+        editorSec.hidden = false;
+        editorSec.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        confetti();
     }
 
     async function takeSession() {
-        images = [];
-        snapBtn.disabled = true;
-        editorSec.style.display = 'none';
-        ringLight.classList.add('lighting-active');
-
-        const count = currentMode === '2v' ? 2 : (currentMode === '3v' ? 3 : 4);
-
-        for (let i = 0; i < count; i++) {
-            for (let c = 3; c > 0; c--) {
-                countdownEl.innerText = c;
-                await new Promise(r => setTimeout(r, 1000));
-            }
-            countdownEl.innerText = "";
-
-            flashEl.classList.add('flash-active');
-            
-            // Chụp đúng độ phân giải thực tế của video để ảnh không bị nén
-            const temp = document.createElement('canvas');
-            temp.width = video.videoWidth;
-            temp.height = video.videoHeight;
-            const tCtx = temp.getContext('2d');
-            
-            tCtx.filter = filterCSS;
-            tCtx.translate(temp.width, 0); 
-            tCtx.scale(-1, 1); // Mirror
-            tCtx.drawImage(video, 0, 0, temp.width, temp.height);
-            images.push(temp);
-            
-            setTimeout(() => flashEl.classList.remove('flash-active'), 300);
-            await new Promise(r => setTimeout(r, 800));
-        }
-
-        ringLight.classList.remove('lighting-active');
-        snapBtn.disabled = false;
-        renderStrip('#fff');
-        editorSec.style.display = 'block';
+        const prev = session;
+        session = newSession();
+        if (!(await shoot(session.images.map((_, i) => i)))) { session = prev; return; }
+        showEditor();
     }
 
-    function renderStrip(color) {
-        // Tỉ lệ chuẩn 4:3
-        const w = 1920, h = 1080, pad = 60, gap = 25;
-        
-        if (currentMode === '4s') { // Layout vuông 2x2
-            canvas.width = (w * 2) + (pad * 2) + gap;
-            canvas.height = (h * 2) + (pad * 2) + gap;
-            ctx.fillStyle = color;
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-            ctx.drawImage(images[0], pad, pad, w, h);
-            ctx.drawImage(images[1], pad + w + gap, pad, w, h);
-            ctx.drawImage(images[2], pad, pad + h + gap, w, h);
-            ctx.drawImage(images[3], pad + w + gap, pad + h + gap, w, h);
-        } else { // Layout dọc
-            const num = images.length;
-            canvas.width = w + (pad * 2);
-            canvas.height = (h * num) + (gap * (num - 1)) + (pad * 2);
-            ctx.fillStyle = color;
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-            images.forEach((img, i) => {
-                ctx.drawImage(img, pad, pad + (i * (h + gap)), w, h);
-            });
+    // ---------- Tải ảnh lên ----------
+    async function fileToCell(file) {
+        const url = URL.createObjectURL(file);
+        try {
+            const img = new Image();
+            img.src = url;
+            await img.decode(); // trình duyệt tự xoay ảnh theo EXIF
+            const cell = newCell();
+            drawCover(cell.getContext('2d'), img, img.naturalWidth, img.naturalHeight, CELL_W, CELL_H, filterCSS, false);
+            return cell;
+        } finally {
+            URL.revokeObjectURL(url);
         }
+    }
 
-        const dataUrl = canvas.toDataURL('image/png');
-        previewImg.src = dataUrl;
-        dlLink.href = dataUrl;
-        dlLink.download = `photobooth_hung_${Date.now()}.png`;
+    // target = null: tạo strip mới từ các ảnh; target = i: thay ảnh ở ô i
+    async function handleFiles(files, target) {
+        files = [...files].filter(f => f.type.startsWith('image/'));
+        if (!files.length || panel.disabled) return;
+        try {
+            if (target === null) {
+                const next = newSession();
+                const cells = await Promise.all(files.slice(0, next.images.length).map(fileToCell));
+                cells.forEach((cell, i) => { next.images[i] = cell; });
+                session = next;
+                showEditor();
+            } else {
+                session.images[target] = await fileToCell(files[0]);
+                renderStrip();
+            }
+        } catch {
+            alert('Không đọc được ảnh này. Hãy thử ảnh JPG hoặc PNG khác.');
+        }
+    }
+
+    let uploadTarget = null;
+    function pickFiles(target) {
+        uploadTarget = target;
+        fileInput.multiple = target === null;
+        fileInput.value = '';
+        fileInput.click();
+    }
+    uploadBtn.addEventListener('click', () => pickFiles(null));
+    fileInput.addEventListener('change', () => handleFiles(fileInput.files, uploadTarget));
+
+    function enableDrop(el, targetAt) {
+        el.addEventListener('dragover', e => {
+            if (!e.dataTransfer.types.includes('Files') || panel.disabled) return;
+            e.preventDefault();
+            el.classList.add('dragging');
+        });
+        el.addEventListener('dragleave', e => { if (!el.contains(e.relatedTarget)) el.classList.remove('dragging'); });
+        el.addEventListener('drop', e => {
+            e.preventDefault();
+            el.classList.remove('dragging');
+            const target = targetAt(e);
+            if (target !== undefined) handleFiles(e.dataTransfer.files, target);
+        });
+    }
+
+    // ---------- Confetti khi chụp xong ----------
+    function confetti() {
+        if (reducedMotion) return;
+        const W = innerWidth, H = innerHeight;
+        for (let i = 0; i < 70; i++) {
+            const p = document.createElement('div');
+            p.className = 'confetti';
+            p.style.background = CONFETTI_COLORS[i % CONFETTI_COLORS.length];
+            if (i % 3 === 0) p.style.borderRadius = '50%';
+            document.body.append(p);
+            const x0 = W / 2 + (Math.random() - 0.5) * 120, y0 = H * 0.45;
+            const x1 = x0 + (Math.random() - 0.5) * W * 0.9, y1 = H + 40;
+            const peak = y0 - 150 - Math.random() * 250;
+            const rot = (Math.random() - 0.5) * 1080;
+            p.animate([
+                { transform: `translate(${x0}px, ${y0}px) rotate(0)` },
+                { transform: `translate(${(x0 + x1) / 2}px, ${peak}px) rotate(${rot / 2}deg)`, offset: 0.35 },
+                { transform: `translate(${x1}px, ${y1}px) rotate(${rot}deg)` }
+            ], { duration: 1800 + Math.random() * 900, easing: 'cubic-bezier(.2,.6,.4,1)' }).onfinish = () => p.remove();
+        }
+    }
+
+    // ---------- Render ----------
+    function layout() {
+        const { cols } = MODES[session.mode];
+        const rows = Math.ceil(session.images.length / cols);
+        const hasCaption = captionInput.value.trim() || dateToggle.checked;
+        return {
+            cols,
+            width: cols * CELL_W + (cols - 1) * GAP + PAD * 2,
+            photosH: rows * CELL_H + (rows - 1) * GAP + PAD * 2,
+            captionH: hasCaption ? CAPTION_H : 0
+        };
+    }
+
+    const cellPos = (i, cols) => [PAD + (i % cols) * (CELL_W + GAP), PAD + Math.floor(i / cols) * (CELL_H + GAP)];
+
+    function isDark(hex) {
+        const n = parseInt(hex.slice(1), 16);
+        return (0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) < 140;
+    }
+
+    function renderStrip() {
+        const { images, color, date } = session;
+        const L = layout();
+        strip.width = L.width;
+        strip.height = L.photosH + L.captionH;
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, strip.width, strip.height);
+        const dark = isDark(color);
+        images.forEach((img, i) => {
+            const [x, y] = cellPos(i, L.cols);
+            if (img) return ctx.drawImage(img, x, y);
+            // Ô trống: nền mờ, viền nét đứt và chữ hướng dẫn
+            ctx.fillStyle = dark ? 'rgba(255,255,255,0.1)' : 'rgba(31,18,53,0.07)';
+            ctx.fillRect(x, y, CELL_W, CELL_H);
+            ctx.strokeStyle = dark ? 'rgba(255,255,255,0.5)' : 'rgba(31,18,53,0.35)';
+            ctx.lineWidth = 6;
+            ctx.setLineDash([24, 18]);
+            ctx.strokeRect(x + 3, y + 3, CELL_W - 6, CELL_H - 6);
+            ctx.setLineDash([]);
+            ctx.fillStyle = dark ? 'rgba(255,255,255,0.8)' : 'rgba(31,18,53,0.6)';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.font = `800 140px ${CAPTION_FONT}`;
+            ctx.fillText('+', x + CELL_W / 2, y + CELL_H / 2 - 50);
+            ctx.font = `600 54px ${CAPTION_FONT}`;
+            ctx.fillText(`Ảnh ${i + 1}: bấm để thêm`, x + CELL_W / 2, y + CELL_H / 2 + 70);
+        });
+
+        if (L.captionH) {
+            const caption = captionInput.value.trim();
+            const dateText = dateToggle.checked
+                ? date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }).replaceAll('/', '.')
+                : '';
+            const ink = dark ? 'rgba(255,255,255,0.92)' : 'rgba(31,18,53,0.88)';
+            const cx = strip.width / 2;
+            const top = L.photosH - PAD / 2;
+            ctx.fillStyle = ink;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            if (caption && dateText) {
+                ctx.font = `800 68px ${CAPTION_FONT}`;
+                ctx.fillText(caption, cx, top + 60, L.width - PAD * 2);
+                ctx.font = `600 38px ${CAPTION_FONT}`;
+                ctx.fillText(dateText, cx, top + 128);
+            } else {
+                ctx.font = caption ? `800 72px ${CAPTION_FONT}` : `600 50px ${CAPTION_FONT}`;
+                ctx.fillText(caption || dateText, cx, top + CAPTION_H / 2, L.width - PAD * 2);
+            }
+        }
+    }
+
+    // Font tải bất đồng bộ: nạp font chữ viền rồi vẽ lại để chữ trên canvas đúng font
+    document.fonts.load(`800 68px ${CAPTION_FONT}`).then(() => { if (session) renderStrip(); });
+
+    // Vị trí chuột trên strip -> chỉ số ô (hoặc null nếu bấm vào viền)
+    function cellAt(e) {
+        if (!session) return null;
+        const rect = strip.getBoundingClientRect();
+        const x = (e.clientX - rect.left) * strip.width / rect.width;
+        const y = (e.clientY - rect.top) * strip.height / rect.height;
+        const { cols } = layout();
+        const i = session.images.findIndex((_, i) => {
+            const [cx, cy] = cellPos(i, cols);
+            return x >= cx && x <= cx + CELL_W && y >= cy && y <= cy + CELL_H;
+        });
+        return i < 0 ? null : i;
+    }
+
+    // Bấm vào một ô -> menu: chụp lại / tải ảnh lên cho riêng ô đó
+    let menuCell = null;
+    strip.addEventListener('click', e => {
+        const i = cellAt(e);
+        if (i === null || panel.disabled) return;
+        if (!cameraOk()) return pickFiles(i); // không có camera thì chỉ có thể tải ảnh
+        menuCell = i;
+        const wrap = strip.parentElement.getBoundingClientRect();
+        cellMenu.style.left = `${e.clientX - wrap.left}px`;
+        cellMenu.style.top = `${e.clientY - wrap.top}px`;
+        cellMenu.querySelector('span').textContent = session.images[i] ? 'Chụp lại' : 'Chụp ảnh';
+        cellMenu.hidden = false;
+        e.stopPropagation();
+    });
+    cellMenu.addEventListener('click', async e => {
+        const action = e.target.closest('button')?.dataset.action;
+        if (!action) return;
+        cellMenu.hidden = true;
+        if (action === 'upload') return pickFiles(menuCell);
+        document.querySelector('.cam-box').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (await shoot([menuCell])) renderStrip();
+    });
+    document.addEventListener('click', e => { if (!cellMenu.contains(e.target)) cellMenu.hidden = true; });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') cellMenu.hidden = true; });
+
+    enableDrop($('cam-drop'), () => null);
+    enableDrop($('strip-drop'), e => cellAt(e) ?? undefined); // thả vào viền thì bỏ qua
+
+    // ---------- Xuất ảnh ----------
+    const stripBlob = () => new Promise(r => strip.toBlob(r, 'image/jpeg', 0.92));
+    const fileName = () => `photobooth_${Date.now()}.jpg`;
+
+    $('download-btn').addEventListener('click', async () => {
+        const url = URL.createObjectURL(await stripBlob());
+        Object.assign(document.createElement('a'), { href: url, download: fileName() }).click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+
+    // Chia sẻ qua menu của hệ điều hành (Zalo, Messenger, Instagram…) – chỉ hiện khi trình duyệt hỗ trợ chia sẻ file
+    if (navigator.canShare?.({ files: [new File([''], 'x.jpg', { type: 'image/jpeg' })] })) {
+        shareBtn.hidden = false;
+        shareBtn.addEventListener('click', async () => {
+            const file = new File([await stripBlob()], fileName(), { type: 'image/jpeg' });
+            try {
+                await navigator.share({ files: [file], title: 'Photobooth' });
+            } catch (err) {
+                if (err.name !== 'AbortError') alert('Không chia sẻ được ảnh. Hãy bấm "Tải ảnh" rồi gửi thủ công.');
+            }
+        });
     }
 
     snapBtn.addEventListener('click', takeSession);
+    document.addEventListener('keydown', e => {
+        if (e.code !== 'Space' || e.repeat || e.target.closest('button, a, input, textarea, [contenteditable]')) return;
+        e.preventDefault();
+        takeSession();
+    });
+
+    startCamera();
 </script>
 </body>
 </html>
